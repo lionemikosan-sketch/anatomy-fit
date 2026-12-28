@@ -1,0 +1,20 @@
+<!doctype html><meta charset="utf-8"><style>body{margin:0;background:#fdf5e4;--sil-fill:#efe9df;--sil-line:#7a6a60}svg{overflow:visible}.r{display:flex;gap:10px;padding:10px}.r>svg{flex:1;height:1000px}</style>
+<div id="x"></div>
+<script src="../js/core.js"></script><script src="../js/data/organs.js"></script><script src="../js/data/bones.js"></script><script src="../js/data/muscles.js"></script><script src="../js/data/regions/bones.js"></script><script src="../js/data/regions/head-trunk.js"></script><script src="../js/data/regions/upper.js"></script><script src="../js/data/regions/lower.js"></script><script src="../js/data/regions/organs-chest.js"></script><script src="../js/data/regions/organs-belly.js"></script>
+<script src="../js/data/regions/organs-pelvis.js"></script>
+<script src="../js/data/regions/organs-head.js"></script>
+<script src="../js/data/regions/organs-sense.js"></script>
+<script src="../js/data/regions/organs-nerve.js"></script>
+<script src="../js/data/regions/organs-artery.js"></script>
+<script src="../js/data/regions/organs-portal.js"></script>
+<script src="../js/data/regions/organs-vein.js"></script>
+<script src="../js/data/regions/flow.js"></script>
+<script src="../js/data/frames.js"></script>
+<script>
+const q=new URLSearchParams(location.search),m=AF.modes.find(a=>a.id==q.get('m')),vs=(q.get('v')||'front,back,side').split(','),only=q.get('only')&&q.get('only').split(','),box=q.get('box');
+let h=AF.defs+'<div class=r>';
+for(const v of vs)for(const mode of (q.get('s')||'art').split(',')){const c=m.views[v];
+ const layers=[...(c.deco||[]).map(d=>({z:d.z,svg:d.svg})),...m.parts.filter(p=>p.views[v]&&(!only||only.includes(p.id))).map(p=>({z:p.views[v].z,svg:mode=='art'?`<g opacity="${p.views[v].op||1}">${AF.renderArt(p.views[v],c)}</g>`:p.views[v].passive?'':AF.renderSil(p.views[v],c)}))].sort((a,b)=>a.z-b.z);
+ h+=`<svg viewBox="${box?box.replace(/_/g,' '):c.box.join(' ')}">${mode=='none'?c.base:c.base+layers.map(l=>l.svg).join('')}</svg>`}
+document.getElementById('x').innerHTML=h+'</div>';
+</script>

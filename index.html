@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>ANATOMY FIT</title>
+<meta name="claude:search" content="解剖学パズルゲーム。臓器・骨・筋のステッカー風パーツをドラッグして、人体の正しい位置にはめ込む。正面・背面・側面の3視点、ヒントありとハードの2段階。オレンジと黄色の手描きノート風デザインで、起始・停止などの解説カードとLo-Fi BGMつき。">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#fff6e4">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="description" content="臓器・骨・筋を正しい位置にはめ込む、解剖学パズル">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div id="app" class="menu">
+  <header>
+    <div class="rings" aria-hidden="true"><i></i><i></i><i></i></div>
+    <h1 aria-label="ANATOMY FIT"><span aria-hidden="true">ANATOMY FIT</span><svg viewBox="0 0 200 14" aria-hidden="true"><path d="M4 10C50 3 120 2 196 5C150 6 90 8 40 12" /></svg></h1>
+    <button id="se" class="snd" aria-label="効果音"></button>
+    <button id="bgm" class="snd" aria-label="BGM"></button>
+  </header>
+  <section id="menu"></section>
+  <div id="top"></div>
+  <div id="race" hidden><div id="limit"><i></i></div><p id="score"></p></div>
+  <div id="opts"><div class="seg" id="views" role="group" aria-label="視点"></div></div>
+  <main>
+    <div id="stageBox"><svg id="stage" role="img" aria-label="人体モデル"><g id="frame"></g><g id="base"></g><g id="layers"></g><g id="focus"></g><g id="flow"></g><g id="fx"></g></svg><p id="look"></p></div>
+    <aside>
+      <button id="sample" aria-label="見本を拡大する"><b>見本</b><svg id="mini" aria-hidden="true"></svg><small>タップで拡大</small></button>
+      <div id="cloud"><p>進捗 <b id="num"></b></p><div id="bar" role="progressbar" aria-label="完成度"><i></i></div></div>
+      <div class="seg" id="zoom" role="group" aria-label="拡大"></div>
+      <button id="reset">はじめから</button>
+    </aside>
+    <div id="toast" role="status" aria-live="polite"></div>
+  </main>
+  <section id="tray" aria-label="パーツ">
+    <p id="lead"></p>
+    <div id="cards"></div>
+    <button class="nav prev" aria-label="前のパーツ">‹</button><button class="nav next" aria-label="次のパーツ">›</button>
+  </section>
+  <svg id="arrow" aria-hidden="true"></svg>
+  <div id="ready" role="status" hidden></div>
+</div>
+<div id="drag" aria-hidden="true"></div>
+<div id="modal" hidden></div>
+<div id="turn"><p>たて向きにしてあそんでね</p></div>
+<script src="js/core.js"></script>
+<script src="js/data/organs.js"></script>
+<script src="js/data/bones.js"></script>
+<script src="js/data/muscles.js"></script>
+<script src="js/data/regions/bones.js"></script>
+<script src="js/data/regions/head-trunk.js"></script>
+<script src="js/data/regions/upper.js"></script>
+<script src="js/data/regions/lower.js"></script>
+<script src="js/data/regions/organs-chest.js"></script>
+<script src="js/data/regions/organs-belly.js"></script>
+<script src="js/data/regions/organs-pelvis.js"></script>
+<script src="js/data/regions/organs-head.js"></script>
+<script src="js/data/regions/organs-sense.js"></script>
+<script src="js/data/regions/organs-nerve.js"></script>
+<script src="js/data/regions/organs-artery.js"></script>
+<script src="js/data/regions/organs-portal.js"></script>
+<script src="js/data/regions/organs-vein.js"></script>
+<script src="js/data/regions/flow.js"></script>
+<script src="js/data/frames.js"></script>
+<script src="js/audio.js"></script>
+<script src="js/game.js"></script>
+</body>
+</html>
