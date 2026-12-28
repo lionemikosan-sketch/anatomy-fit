@@ -41,6 +41,10 @@ h1 svg{width:80%;height:11px;margin:1px auto 0}h1 path{fill:var(--or2);stroke:va
 .big1 div{flex:1;min-width:0;display:flex;flex-direction:column;justify-content:center;align-items:flex-start;gap:5px;position:relative}.big1 b{font-weight:400;font-size:26px;line-height:1.1;display:flex;align-items:center;gap:5px}.big1 b svg{width:29px;height:29px}.big1 p{font-size:14px;line-height:1.35}.big1 em{font-style:normal;font-size:13px;background:var(--ye);border-radius:8px;padding:1px 8px}.done{font-style:normal;font-size:13px;color:#7b6656}
 .big1 .st,.regs button>i{display:flex;align-items:center;gap:1px;font-style:normal;color:#ffb300;-webkit-text-stroke:.8px var(--ink);font-size:17px}.crown{width:19px!important;height:16px!important;flex:none}
 .cont{flex:none;display:flex;align-items:center;gap:10px;min-height:48px;padding:0 14px;border:2.5px solid var(--ink);border-radius:15px 18px 14px 17px;background:#fff;box-shadow:0 3px 0 #d8c5a5;text-align:left}.cont b{font-weight:400;font-size:17px;flex:none}.cont span{font-size:13px;color:#7b5a3f}
+.cont span em,.wk .cont em{font-style:normal;background:var(--ye);border-radius:8px;padding:1px 8px;color:var(--ink)}
+.wk{flex:1;min-height:0;display:flex;flex-direction:column;gap:10px}.rows{flex:1;min-height:0;overflow-y:auto;display:flex;flex-direction:column;gap:9px;padding:2px 2px 6px}.rows .cont{padding:6px 12px 6px 6px}.rows i{flex:0 0 58px;height:58px;border-radius:11px;background:#fff3d3;position:relative}.rows i svg{position:absolute;inset:3px;width:52px;height:52px}.rows div{flex:1;min-width:0}.rows .cont b{display:flex;align-items:center;gap:8px;font-size:18px}.rows .cont em{font-size:13px}.rows .cont span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.none{margin:auto;text-align:center;font-size:15px;line-height:1.7;color:#7b5a3f;padding:0 8px}.none b{display:block;font-weight:400;font-size:21px;color:var(--ink);margin-bottom:8px}
+.lists{width:100%;display:flex;flex-direction:column;gap:9px;overflow-y:auto}.lists>div{background:#eaf6dc;border:2px solid #a9cf83;border-radius:15px;padding:8px 11px;text-align:left}.lists .ag{background:#fff3d3;border-color:#f3c258}.lists h3{font-weight:400;font-size:17px;margin-bottom:5px}.lists ul{list-style:none;padding:0;display:flex;flex-wrap:wrap;gap:5px}.lists li{background:#fff;border-radius:9px;padding:1px 9px;font-size:15px}.rev h2{font-size:clamp(26px,8vmin,36px)}
 .mh{display:flex;align-items:center;gap:11px;flex:none}.mh h2{font-weight:400;font-size:22px;line-height:1.15;min-width:0}
 .three{flex:1;min-height:0;display:flex;flex-direction:column;gap:13px}#menu .seg{flex:none}#menu.region,#menu.setup{overflow:hidden}
 .set{flex:1;min-height:0;overflow-y:auto;display:flex;flex-direction:column;gap:7px}.set h3{font-weight:400;font-size:16px;line-height:1.2;flex:none}
@@ -88,7 +92,7 @@ aside{width:35.5%;flex:none;padding:2px 9px 6px 3px;display:flex;flex-direction:
 .regs button span svg{width:100%;height:92px;pointer-events:none}.regs b{font-weight:400;font-size:15px;display:block}.regs small{font-size:12px;color:#7b6656}.regs button>i{position:absolute;right:6px;top:3px;font-style:normal;color:#ffb300;-webkit-text-stroke:.8px var(--ink);font-size:17px}
 
 /* 人体の上のパーツ */
-.sil{opacity:1}.placed{transition:opacity .25s}
+.sil{opacity:1}.placed{transition:opacity .25s}.placed.pre{opacity:.38}
 .dim .placed.over{opacity:.28}.reveal .placed:not(.new){opacity:.35}
 .placed.new{animation:pop .5s cubic-bezier(.3,1.7,.5,1);transform-box:fill-box;transform-origin:center}
 @keyframes pop{0%{transform:scale(1.18)}60%{transform:scale(.97)}}

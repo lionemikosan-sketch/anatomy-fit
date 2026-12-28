@@ -148,6 +148,8 @@
         + f.map(e => `<path d="${e.d}" fill="none" stroke="var(--sil-line)" stroke-width="${r1(k * .95)}" stroke-dasharray="${r1(k * 2.6)} ${r1(k * 2)}" stroke-linecap="round"/>`).join('');
     });
   };
+  // 絵の要素を1つずつ分けたもの（一覧のカードで、線の太さまで入れた大きさを測る）
+  AF.paintParts = (v, cfg, side) => [...v.art.map(e => [one(v, cfg, side, () => `<path d="${e.d}"/>`), e]), ...(v.mid || []).map(e => [`<path d="${e.d}"/>`, e])].map(([svg, e]) => ({ svg, w: e.t === 'f' || e.t === 'p' ? 0 : e.w }));
   // 当たり判定・位置計算用の透明な形
   AF.renderHit = (v, cfg, side, pad) => one(v, cfg, side, () => outline(solids(v), pad, '#000'));
 

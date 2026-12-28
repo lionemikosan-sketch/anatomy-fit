@@ -10,19 +10,23 @@
 
   /* ---------- 状態と保存 ---------- */
   const KEY = 'anatomy-fit-v1';
-  let S = { mode: 'organ', diff: 'hint', style: 'time', view: 'front', zoom: 'all', games: {}, stars: {}, best: {}, bgm: true, se: true };
+  let S = { mode: 'organ', diff: 'hint', style: 'time', view: 'front', zoom: 'all', games: {}, stars: {}, best: {}, weak: {}, bgm: true, se: true };
   try { S = { ...S, ...JSON.parse(localStorage.getItem(KEY) || '{}') }; } catch (e) { /* 保存できない環境でも遊べる */ }
   if (!AF.modes.some(m => m.id === S.mode)) S.mode = AF.modes[0].id;
   if (S.last && !AF.modes.some(m => m.id === S.last.mode)) delete S.last;
+  // weak：まちがえたパーツの控え { 部位id: { パーツid: 回数 } }。なくなったパーツは消しておく
+  for (const k of Object.keys(S.weak)) { const m = AF.modes.find(q => q.id === k); for (const i of Object.keys(S.weak[k])) if (!m || !m.parts.some(p => p.id === i)) delete S.weak[k][i]; if (!Object.keys(S.weak[k]).length) delete S.weak[k]; }
+  const dropReview = () => { for (const k of Object.keys(S.games)) if (k.endsWith('-r')) delete S.games[k]; }; dropReview();
+  let review = null; // まちがい復習で遊んでいるとき { only: 置き直すパーツ, queue: このあとに続ける部位 }
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { /* 同上 */ } };
   const mode = () => AF.modes.find(m => m.id === S.mode), cfg = (v = S.view) => mode().views[v];
   const views = () => AF.viewNames(mode()), firstView = () => Object.keys(views())[0];
   if (!mode().views[S.view]) S.view = firstView();
   const shuffle = a => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.random() * (i + 1) | 0; [a[i], a[j]] = [a[j], a[i]]; } return a; };
-  const fresh = () => ({ placed: [], miss: 0, ms: 0, combo: 0, top: 0, score: 0, bonus: 0, order: shuffle(mode().parts.map(p => p.id)) });
+  const fresh = () => ({ ...(review ? { only: review.only.slice(), bad: {} } : {}), placed: review ? mode().parts.map(p => p.id).filter(i => !review.only.includes(i)) : [], miss: 0, ms: 0, combo: 0, top: 0, score: 0, bonus: 0, order: shuffle(mode().parts.map(p => p.id)) });
   // 遊びかた：time＝タイムアタック（毎回はじめから）、calm＝じっくり（途中から続けられる）
-  const STYLE = { time: 'タイムアタック', calm: 'じっくり' }, timed = () => S.style === 'time';
-  const rkey = () => S.mode + '-' + S.diff, gkey = () => rkey() + (timed() ? '-t' : '');
+  const STYLE = { time: 'タイムアタック', calm: 'じっくり' }, timed = () => !review && S.style === 'time';
+  const rkey = () => S.mode + '-' + S.diff, gkey = () => rkey() + (review ? '-r' : timed() ? '-t' : '');
   const limit = (m = mode(), d = S.diff) => { const n = m.parts.length, e = m.flow ? 2 : 0; return Math.ceil((d === 'hint' ? 20 + (6 + e) * n : 30 + (9 + e) * n) / 5) * 5; }; // 制限時間（秒）
   const jp = sec => `${sec >= 60 ? Math.floor(sec / 60) + '分' : ''}${sec % 60 ? sec % 60 + '秒' : ''}`; // 90 → 1分30秒
   const clock = sec => `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`, whole = () => game().placed.length === mode().parts.length;
@@ -37,6 +41,7 @@
   // 血流たどり：つぎに血液が流れるパーツ（ふつうの部位では null）
   const flowNext = () => { const f = mode().flow; return f ? mode().byId[f.find(id => !game().placed.includes(id))] || null : null; };
   const flowDone = () => mode().flow.filter(id => game().placed.includes(id)).map(id => mode().byId[id]);
+  const flowPrev = () => { const f = mode().flow, n = flowNext(), i = n ? f.indexOf(n.id) : f.length; return i ? mode().byId[f[i - 1]] : null; }; // いま血液が来ているところ
   const inTurn = p => !mode().flow || flowNext() === p;
 
   /* ---------- 位置の計算 ---------- */
@@ -47,6 +52,12 @@
     meas.innerHTML = `<g>${AF.renderHit(p.views[v], mode().views[v], side, 0)}</g>`;
     const b = meas.firstChild.getBBox(); meas.innerHTML = '';
     return (boxes[k] = { x: b.x, y: b.y, w: b.width, h: b.height, cx: b.x + b.width / 2, cy: b.y + b.height / 2 });
+  }
+  function paintBox(p, v, side) { // カード用：線の太さや、判定に使わない細い部分まで入れた大きさ
+    const k = [S.mode, p.id, v, side, 'paint'].join(); if (boxes[k]) return boxes[k];
+    const ps = AF.paintParts(p.views[v], mode().views[v], side); meas.innerHTML = ps.map(q => `<g>${q.svg}</g>`).join('');
+    let l = 1e9, t = 1e9, r = -1e9, b = -1e9; ps.forEach((q, i) => { const o = meas.children[i].getBBox(), w = q.w / 2; l = Math.min(l, o.x - w); t = Math.min(t, o.y - w); r = Math.max(r, o.x + o.width + w); b = Math.max(b, o.y + o.height + w); }); meas.innerHTML = '';
+    return (boxes[k] = { x: l, y: t, w: r - l, h: b - t });
   }
   const sidesOf = p => AF.sidesOf(p.views[S.view]);
   const stage = $('#stage');
@@ -67,9 +78,9 @@
     kotsu: '<svg viewBox="0 0 50 56"><path d="M17 16C9 19 5 9 12 6c1-6 11-6 12 0 2-6 13-5 13 2 7 3 2 13-5 9l1 20c8-3 12 7 5 11-1 6-11 6-12 0-2 6-13 5-13-2-7-3-3-13 4-10z" fill="#fff8e2" stroke="#2b1b16" stroke-width="2.800" stroke-linejoin="round"/><circle cx="20.500" cy="24" r="2" fill="#2b1b16"/><circle cx="29.500" cy="24" r="2" fill="#2b1b16"/><path d="M21 29q4 4 8 0" fill="none" stroke="#2b1b16" stroke-width="2.200" stroke-linecap="round"/><ellipse cx="18" cy="29" rx="2.500" ry="1.500" fill="#f59d86"/><ellipse cx="32" cy="29" rx="2.500" ry="1.500" fill="#f59d86"/></svg>'
   };
   const sticker = (p, v, side, card) => {
-    const b = bbox(p, v, side); let c = mode().views[v];
+    const b = card ? paintBox(p, v, side) : bbox(p, v, side); let c = mode().views[v];
     if (card) { const thin = mode().region && Math.min(b.w / b.h, b.h / b.w) < .45, k = Math.max(b.h / 78, b.w / 130) * (thin ? .95 : 2.1); c = { ...c, k, sh: k * 1.7 }; } // 一覧ではどのパーツも同じ線の太さに見せる
-    const pad = c.k * (card && mode().region ? 4.6 : 3.4) + (card && mode().flow ? Math.max(0, ...p.views[v].art.map(e => e.t === 't' ? e.w * .6 : 0)) : 0); // 血流たどりは短い血管が多いので、太さのぶんも余白をとる
+    const pad = c.k * (card && mode().region ? 4.6 : 3.4);
     return `<svg viewBox="${b.x - pad} ${b.y - pad} ${b.w + pad * 2} ${b.h + pad * 2}" style="aspect-ratio:${((b.w + pad * 2) / (b.h + pad * 2)).toFixed(3)}">${AF.renderSticker(p.views[v], c, side)}</svg>`;
   };
   const figure = (v, flow) => { // 完成図（見本・拡大・クリア画面で共用）。flow：血液の流れも重ねる
@@ -81,7 +92,7 @@
   function renderTop() {
     $('#bgm').innerHTML = ico.note(S.bgm); $('#bgm').setAttribute('aria-pressed', S.bgm);
     $('#se').innerHTML = ico.spk(S.se); $('#se').setAttribute('aria-pressed', S.se);
-    $('#top').innerHTML = `<button id="quit" aria-label="もどって、えらびなおす">‹ もどる</button><h2>${mode().label}<small>${DIFF[S.diff]}・${STYLE[S.style]}</small></h2><div id="clock">${ico.clock}<b></b></div>`;
+    $('#top').innerHTML = `<button id="quit" aria-label="もどって、えらびなおす">‹ もどる</button><h2>${mode().label}<small>${DIFF[S.diff]}・${review ? 'まちがい復習' : STYLE[S.style]}</small></h2><div id="clock">${ico.clock}<b></b></div>`;
     $('#race').hidden = !timed();
     const vs = Object.entries(views()); $('#opts').hidden = vs.length < 2; // 視点が1つだけなら、切りかえは出さない
     $('#views').innerHTML = vs.map(([k, n]) => `<button data-view="${k}" aria-pressed="${k === S.view}">${n}</button>`).join('');
@@ -106,14 +117,14 @@
   }
   function renderStage(newId) {
     const m = mode(), c = cfg(), g = game();
-    const layers = (c.deco || []).map(d => ({ z: d.z, svg: d.svg }));
+    const layers = (c.deco || []).filter(d => !d.need || g.placed.includes(d.need)).map(d => ({ z: d.z, svg: d.svg })); // need：そのパーツを置いたら現れる絵
     for (const p of m.parts) {
       const v = p.views[S.view]; if (!v) continue;
-      if (g.placed.includes(p.id)) layers.push({ z: v.z, svg: `<g class="placed${p.id === newId ? ' new' : ''}" data-part="${p.id}" data-z="${v.z}"${v.op ? ` style="opacity:${v.op}"` : ''}>${AF.renderArt(v, c)}</g>` });
-      else if (S.diff === 'hint' && !v.passive) layers.push({ z: v.z, svg: `<g class="sil">${AF.renderSil(v, c)}</g>` });
+      if (g.placed.includes(p.id)) layers.push({ z: v.z, svg: `<g class="placed${p.id === newId ? ' new' : ''}${g.only && !g.only.includes(p.id) && !whole() ? ' pre' : ''}" data-part="${p.id}" data-z="${v.z}"${v.op ? ` style="opacity:${v.op}"` : ''}>${AF.renderArt(v, c)}</g>` });
+      else if (S.diff === 'hint' && !v.passive) layers.push({ z: v.z + (g.only ? 1000 : 0), svg: `<g class="sil">${AF.renderSil(v, c)}</g>` });
     }
     $('#layers').innerHTML = layers.sort((a, b) => a.z - b.z).map(l => l.svg).join('');
-    renderFlow(!!newId);
+    renderFlow(newId);
   }
 
   /* ---------- 血流たどり：流れる線と、旅をする赤血球 ---------- */
@@ -125,7 +136,7 @@
     const box = $('#flow'); cancelAnimationFrame(tripRaf); box.innerHTML = ''; if (!mode().flow) return;
     const ps = flowDone(), c = cfg(); if (!ps.length) return;
     box.innerHTML = stream(ps, c) + '<g class="cell"></g>';
-    const end = ps.length === mode().flow.length; trip(box, go ? (end ? ps : ps.slice(-1)) : ps.slice(-1), go ? (end ? 2600 : 900) : 0);
+    const end = ps.length === mode().flow.length; const cur = [go ? mode().byId[go] : flowPrev()].filter(Boolean); if (!cur.length) { box.querySelector('.cell').remove(); return; } trip(box, go && end ? ps : cur, go ? (end ? 2600 : 900) : 0);
   }
   function trip(box, ps, ms) { // 赤血球が ps の通り道を順に進む（ms=0 なら終点に置く）
     const g = box.querySelector('.cell'), r = 8 / (ctm().a || 1), l = [...box.querySelectorAll('.stream')].slice(-ps.length), len = l.map(e => e.getTotalLength()), sum = len.reduce((a, b) => a + b, 0);
@@ -144,16 +155,16 @@
   // ハードは、ぜんぶ置くまで見本をかくす（見えると答えになるため）
   const hidden = () => S.diff === 'hard' && game().placed.length < mode().parts.length;
   function renderMini() {
-    const h = hidden(), b = $('#sample'); b.classList.toggle('hid', h); b.setAttribute('aria-label', h ? '見本を見る（星は1つまでになる）' : '見本を拡大する'); b.querySelector('small').textContent = h ? 'かくし中' : 'タップで拡大';
+    const h = hidden(), b = $('#sample'); b.classList.toggle('hid', h); b.setAttribute('aria-label', h ? '見本を見る' : '見本を拡大する'); b.querySelector('small').textContent = h ? 'かくし中' : 'タップで拡大';
     $('#mini').setAttribute('viewBox', cfg().box.join(' ')); $('#mini').innerHTML = h ? AF.frame(mode(), S.view) + cfg().base : figure(S.view);
   }
   function peekSheet() {
     if (game().peek) return sampleSheet(null);
-    openModal(`<div class="sheet" role="dialog" aria-modal="true" aria-label="見本を見る"><h2>見本を見る？</h2><p>ハードでは見本をかくしています。見ると、この回の星は1つまでになります。</p><div class="acts"><button data-no>やめる</button><button class="go">見る</button></div></div>`);
+    openModal(`<div class="sheet" role="dialog" aria-modal="true" aria-label="見本を見る"><h2>見本を見る？</h2><p>ハードでは見本をかくしています。見ると、${review ? 'このあと置くパーツは「おぼえた」になりません' : 'この回の星は1つまでになります'}。</p><div class="acts"><button data-no>やめる</button><button class="go">見る</button></div></div>`);
     $('[data-no]').onclick = closeModal; $('#modal .go').onclick = () => { game().peek = true; save(); sampleSheet(null); };
   }
   function renderProgress() {
-    const n = mode().parts.length, k = game().placed.length;
+    const g = game(), n = g.only ? g.only.length : mode().parts.length, k = g.placed.length - (mode().parts.length - n);
     $('#num').textContent = `${k}/${n}`; const bar = $('#bar');
     bar.firstChild.style.cssText = `width:${k / n * 100}%;--u:${k ? 100 / k : 100}%`;
     bar.setAttribute('aria-valuemax', n); bar.setAttribute('aria-valuenow', k);
@@ -169,7 +180,7 @@
   }
   function lead() {
     const p = sel && mode().byId[sel], nx = flowNext();
-    if (nx) { const at = flowDone().pop(), nm = q => q.name.replace(/（.*/, ''); $('#lead').innerHTML = `<span>${p ? (S.diff === 'hint' ? `つぎは「${nm(p)}」？ 光る場所へ！` : `つぎは「${nm(p)}」？ どこにある？`) : at ? `「${nm(at)}」の つぎは どこへ？` : `${mode().start}から出発！ まずどこ？`}</span>`; return; }
+    if (nx) { const at = flowPrev(), nm = q => q.name.replace(/（.*/, ''); $('#lead').innerHTML = `<span>${p ? (S.diff === 'hint' ? `つぎは「${nm(p)}」？ 光る場所へ！` : `つぎは「${nm(p)}」？ どこにある？`) : at ? `「${nm(at)}」の つぎは どこへ？` : `${mode().start}から出発！ まずどこ？`}</span>`; return; }
     $('#lead').innerHTML = `<span>${p ? (S.diff === 'hint' ? `「${p.name}」を光っている場所へ！` : `「${p.name}」はどこにある？`) : 'パーツをえらんで ぴったり配置！'}</span>`;
   }
   const cardOf = id => $(`.card[data-id="${id}"]`);
@@ -250,6 +261,7 @@
     stage.classList.add('reveal'); setTimeout(() => stage.classList.remove('reveal'), 1100);
     sidesOf(p).forEach(s => sparkle(bbox(p, S.view, s))); AF.audio.fx('ok', g.placed.length);
     if (timed()) addScore(p);
+    if (review && !g.bad[p.id] && !g.peek) forget(p.id); // 復習で、まちがえずに置けたら「おぼえた」
     const c = cardOf(p.id); if (c) c.remove(); if (!$('.card')) renderCards(); navState(); renderProgress(); save();
     if (g.placed.length === mode().parts.length) { toast(''); locked = true; renderMini(); award(); renderClock(); const w = mode().flow ? 2300 : 500, still = f => () => { if (playing && game() === g && whole()) f(); }; setTimeout(still(() => stamp('ゴール！')), w); return setTimeout(still(clear), w + 1100); }
     say(p.name, p.tip, 'くわしく', () => infoSheet(p), 5200);
@@ -270,8 +282,11 @@
     e.className = 'pop ' + cls; e.innerHTML = html; e.style.left = Math.max(56, Math.min(o.width - 56, q.x - o.left)) + 'px'; e.style.top = q.y - o.top + 'px'; $('#app').append(e); setTimeout(() => e.remove(), 1100);
   }
   function stamp(t) { const r = $('#ready'); r.innerHTML = `<b class="stamp">${t}</b>`; r.className = 'goal'; r.hidden = false; setTimeout(() => { if (r.className === 'goal') r.hidden = true; }, 1050); }
+  const weakOf = id => Object.keys(S.weak[id] || {}), weakAll = () => AF.modes.filter(m => weakOf(m.id).length), weakSum = () => weakAll().reduce((n, m) => n + weakOf(m.id).length, 0);
+  function forget(id) { const w = S.weak[S.mode]; if (!w) return; delete w[id]; if (!Object.keys(w).length) delete S.weak[S.mode]; }
+  function remember(p) { const nx = flowNext(), id = nx && p !== nx ? nx.id : p.id, w = S.weak[S.mode] = S.weak[S.mode] || {}, g = game(); w[id] = (w[id] || 0) + 1; if (g.bad) g.bad[id] = true; } // 血流たどりで順番をまちがえたら、本当のつぎを控える
   function miss(p, close, early) { // early：血流たどりで、場所は合っているが順番がちがう
-    const g = game(); g.miss++; g.combo = 0; if (timed()) { g.bonus -= 5000; pop('-5秒', 'bad'); } renderClock(); missOn[p.id] = (missOn[p.id] || 0) + 1; save(); AF.audio.fx('ng');
+    const g = game(); remember(p); g.miss++; g.combo = 0; if (timed()) { g.bonus -= 5000; pop('-5秒', 'bad'); } renderClock(); missOn[p.id] = (missOn[p.id] || 0) + 1; save(); AF.audio.fx('ng');
     stage.classList.remove('no'); void stage.getBBox(); stage.classList.add('no'); setTimeout(() => stage.classList.remove('no'), 400);
     drawArrow();
     const nx = flowNext();
@@ -328,6 +343,7 @@
   function restart() { S.games[gkey()] = fresh(); locked = false; missOn = {}; toast(''); AF.audio.fx('tap'); renderAll(true); }
   // 終わったときに1回だけ、星・得点・ベストをきめる
   function award() {
+    if (review) { save(); return 0; }
     const g = game(), k = rkey(), st = g.peek ? 1 : g.miss === 0 ? 3 : g.miss <= 4 ? 2 : 1; if (g.done) return st; g.done = true;
     S.stars[k] = Math.max(S.stars[k] || 0, st);
     if (timed()) { g.rest = Math.floor(leftMs() / 1000); g.plus = g.rest * 10; g.score += g.plus; const b = S.best[k]; g.rec = !b ? 'first' : g.score > b.score ? 'new' : ''; if (g.rec) S.best[k] = { score: g.score, ms: g.ms }; }
@@ -335,6 +351,7 @@
   }
   const spent = ms => { const t = Math.round(ms / 1000); return `${Math.floor(t / 60)}分${String(t % 60).padStart(2, '0')}秒`; };
   function clear() {
+    if (review) return reviewEnd();
     const g = game(), st = award(); renderTop(); AF.audio.fx('clear');
     const i = AF.modes.findIndex(m => m.id === S.mode), nx = AF.modes[(i + 1) % AF.modes.length], hard = S.diff === 'hint';
     openModal(`<div class="sheet clear" role="dialog" aria-modal="true" aria-label="クリア"><h2>${[...'かんせい！'].map((c, i) => `<i style="--i:${i}">${c}</i>`).join('')}</h2>
@@ -342,21 +359,37 @@
       <div class="fig"><svg viewBox="${cfg(firstView()).box.join(' ')}">${figure(firstView(), true)}</svg></div>
       ${timed() ? `<div class="result"><b>${g.score}<small>点</small></b>${g.rec ? `<em>${g.rec === 'new' ? 'ベスト更新！' : 'はじめての記録！'}</em>` : `<span>ベスト ${S.best[rkey()].score}点</span>`}</div>` : ''}
       <p>${mode().label}・${DIFF[S.diff]}<br>タイム ${spent(g.ms)}　ミス ${g.miss}回${timed() ? `<br>最大 ${g.top}コンボ　のこり時間 +${g.plus}点` : ''}</p>
-      <div class="acts"><button data-a="again">もういちど</button><button data-a="review">見本で復習</button><button data-a="menu">えらぶ画面へ</button></div>
+      <div class="acts"><button data-a="again">もういちど</button><button data-a="review">見本で復習</button><button data-a="menu">えらぶ画面へ</button></div>${g.miss && weakOf(S.mode).length ? `<div class="acts"><button data-a="weak">まちがえた ${weakOf(S.mode).length}こを 復習する</button></div>` : ''}
       <div class="acts"><button class="go" data-a="next">${hard ? 'ハードにちょうせん' : `つぎは「${nx.label}」`}</button></div></div>
       ${Array.from({ length: 34 }, (_, i) => `<i class="conf" style="left:${Math.random() * 100}%;background:${['#f2650f', '#ffe04a', '#6fbe3c', '#62bbf0', '#f89fa2'][i % 5]};--t:${2.6 + Math.random() * 2.2}s;--d:${Math.random() * 1.2}s;--x:${Math.random() * 120 - 60}px;--r:${Math.random() * 900 - 450}deg"></i>`).join('')}`);
     $('[data-a=again]').onclick = () => { closeModal(); begin(); };
+    weakBtn();
     $('[data-a=review]').onclick = () => sampleSheet(null, firstView());
     $('[data-a=menu]').onclick = () => { closeModal(); listPage(); };
     $('[data-a=next]').onclick = () => { closeModal(); if (hard) S.diff = 'hard'; else { S.mode = nx.id; S.diff = 'hint'; } setupPage(S.mode); };
   }
+  const weakBtn = () => { const b = $('[data-a=weak]'); if (b) b.onclick = () => { closeModal(); startReview(S.mode); }; };
+  // まちがい復習のおわり：おぼえた分と、もう1回の分を分けて見せる
+  function reviewEnd() {
+    const g = game(), left = weakOf(S.mode), got = g.only.filter(i => !left.includes(i)), again = g.only.filter(i => left.includes(i)), q = review.queue.filter(i => weakOf(i).length), nx = q.length && AF.modes.find(m => m.id === q[0]), name = i => `<li>${mode().byId[i].name}</li>`;
+    renderTop(); AF.audio.fx('clear'); save();
+    openModal(`<div class="sheet clear rev" role="dialog" aria-modal="true" aria-label="復習おわり"><h2>${again.length ? 'ふくしゅう おわり！' : 'ぜんぶ おぼえた！'}</h2><p>${nameOf(mode())}・${DIFF[S.diff]}</p>
+      <div class="lists">${got.length ? `<div><h3>おぼえた ${got.length}こ</h3><ul>${got.map(name).join('')}</ul></div>` : ''}${again.length ? `<div class="ag"><h3>もう1回 ${again.length}こ</h3><ul>${again.map(name).join('')}</ul></div>` : ''}</div>
+      <div class="acts">${again.length ? '<button data-a="again">もう1回の分を やる</button>' : ''}<button data-a="list">復習リストへ</button></div>
+      <div class="acts"><button class="go" data-a="next">${nx ? `つぎは「${nameOf(nx)}」${weakOf(nx.id).length}こ` : 'さいしょの画面へ'}</button></div></div>`);
+    if (again.length) $('[data-a=again]').onclick = () => { closeModal(); startReview(S.mode, q); };
+    $('[data-a=list]').onclick = () => { closeModal(); weakPage(); };
+    $('[data-a=next]').onclick = () => { closeModal(); if (nx) startReview(nx.id, q.slice(1)); else home(); };
+  }
+  function startReview(id, queue = []) { S.mode = id; const only = mode().parts.map(p => p.id).filter(i => weakOf(id).includes(i)); if (!only.length) return weakPage(); review = { only, queue: queue.filter(i => i !== id) }; begin(); }
   function timeUp() {
     endDrag(true); press = null; locked = true; select(null); toast(''); AF.audio.fx('up'); const g = game(), n = mode().parts.length, k = g.placed.length; g.over = true; save();
     openModal(`<div class="sheet clear over" data-pause role="dialog" aria-modal="true" aria-label="タイムアップ"><h2>タイムアップ！</h2><div class="result"><b>${k}<small>／${n}こ</small></b><span>${g.score}点</span></div>
       <p>${k >= n * .7 ? 'あと少し！ もう1回でいけそう！' : 'じっくりで覚えてから、もう1回ためしてみよう'}</p>
-      <div class="acts"><button data-a="calm">つづきを じっくり</button><button data-a="menu">えらぶ画面へ</button></div><div class="acts"><button class="go" data-a="again">もういちど</button></div></div>`);
+      <div class="acts"><button data-a="calm">つづきを じっくり</button><button data-a="menu">えらぶ画面へ</button></div>${g.miss && weakOf(S.mode).length ? `<div class="acts"><button data-a="weak">まちがえた ${weakOf(S.mode).length}こを 復習する</button></div>` : ''}<div class="acts"><button class="go" data-a="again">もういちど</button></div></div>`);
     $('[data-a=again]').onclick = () => { closeModal(); begin(); };
     $('[data-a=menu]').onclick = () => { closeModal(); listPage(); };
+    weakBtn();
     $('[data-a=calm]').onclick = () => { // 置いたところから、時間制限なしで続ける（前のじっくりの分も残す）
       closeModal(); S.style = 'calm'; const c = game(); if (c.placed.length === n) S.games[gkey()] = { ...fresh(), order: g.order, placed: g.placed.slice(), miss: g.miss, ms: g.ms, peek: g.peek };
       else { c.placed = mode().parts.map(p => p.id).filter(i => c.placed.includes(i) || g.placed.includes(i)); c.miss = Math.max(c.miss, g.miss); c.ms = Math.max(c.ms, g.ms); c.peek = c.peek || g.peek; }
@@ -369,13 +402,14 @@
   function openPlay() { playing = true; $('#app').classList.remove('menu'); $('#menu').innerHTML = ''; }
   function begin(resume) {
     if (!S.howto) return howto(() => begin(resume));
-    clearTimeout(readyT); if (!resume) S.games[gkey()] = fresh(); if (!timed()) S.last = { mode: S.mode, diff: S.diff };
-    S.view = firstView(); S.zoom = 'all'; missOn = {}; toast(''); openPlay(); locked = true; renderAll();
+    clearTimeout(readyT); if (!resume) S.games[gkey()] = fresh(); if (!timed() && !review) S.last = { mode: S.mode, diff: S.diff };
+    S.view = firstView(); if (review) S.view = Object.keys(views()).find(v => review.only.some(i => canPlace(mode().byId[i], v))) || S.view; // まちがえたパーツのある視点から
+    S.zoom = 'all'; missOn = {}; toast(''); openPlay(); locked = true; renderAll();
     const r = $('#ready'), n = mode().parts.length - game().placed.length;
-    r.className = 'go'; r.hidden = false; r.innerHTML = `<b>よーい…</b><p>${mode().flow ? '血液が流れる順に' : S.diff === 'hint' ? '光る場所をヒントに' : '影も見本もなしで'}<br>${resume ? 'のこり' : ''}<em>${n}こ</em> ぜんぶ置いたら ゴール！${timed() ? `<br>制限時間 <em>${jp(limit())}</em>` : ''}</p>`; AF.audio.fx('ready');
+    r.className = 'go'; r.hidden = false; r.innerHTML = `<b>よーい…</b><p>${review ? 'まちがえた所を もう一度' : mode().flow ? '血液が流れる順に' : S.diff === 'hint' ? '光る場所をヒントに' : '影も見本もなしで'}<br>${resume ? 'のこり' : ''}<em>${n}こ</em> ぜんぶ置いたら ゴール！${timed() ? `<br>制限時間 <em>${jp(limit())}</em>` : ''}</p>`; AF.audio.fx('ready');
     readyT = setTimeout(() => {
       r.innerHTML = '<b class="stamp">スタート！</b>'; AF.audio.fx('go'); last = performance.now(); locked = false; r.classList.add('open');
-      readyT = setTimeout(() => { r.hidden = true; if (r.className === 'go open' && !sel && !drag && !game().placed.length) say(mode().flow ? '血流たどり' : 'やりかた', mode().flow ? (S.diff === 'hint' ? '光っている場所に、つぎの血管を置こう！' : '血液が流れる順に、置いていこう！') : '下のパーツを、上に引き出して置こう！', '', null, 3400); }, 700);
+      readyT = setTimeout(() => { r.hidden = true; if (r.className === 'go open' && !sel && !drag && !game().placed.length) !review && say(mode().flow ? '血流たどり' : 'やりかた', mode().flow ? (S.diff === 'hint' ? '光っている場所に、つぎの血管を置こう！' : '血液が流れる順に、置いていこう！') : '下のパーツを、上に引き出して置こう！', '', null, 3400); }, 700);
     }, 1500);
   }
   // 時計。タイムアタックは、解説や見本を見ているあいだも進む（やめる確認のときだけ止まる）
@@ -393,7 +427,7 @@
   }
 
   // 選ぶ画面をとばして開く（自動テスト用）
-  function setMode(id) { clearTimeout(readyT); $('#ready').hidden = true; S.style = 'calm'; S.howto = true; locked = false; openPlay(); S.mode = id; S.zoom = 'all'; if (!cfg()) S.view = firstView(); if (mode().region) S.view = firstView(); missOn = {}; AF.audio.fx('tap'); toast(''); renderAll(true); if (mode().flow && !game().placed.length) say('血流たどり', S.diff === 'hint' ? '血液が流れる順に、光っている場所へ置こう！' : '血液が流れる順に、置いていこう！', '', null, 3400); }
+  function setMode(id) { review = null; clearTimeout(readyT); $('#ready').hidden = true; S.style = 'calm'; S.howto = true; locked = false; openPlay(); S.mode = id; S.zoom = 'all'; if (!cfg()) S.view = firstView(); if (mode().region) S.view = firstView(); missOn = {}; AF.audio.fx('tap'); toast(''); renderAll(true); if (mode().flow && !game().placed.length) say('血流たどり', S.diff === 'hint' ? '血液が流れる順に、光っている場所へ置こう！' : '血液が流れる順に、置いていこう！', '', null, 3400); }
   /* ---------- 選ぶ画面：全体像か部位別か → どれにするか → 遊びかた ---------- */
   const KIND = { 骨: ['骨'], 筋肉: ['頭・体幹の筋', '上肢の筋', '下肢の筋'], 臓器: ['胸・腹の臓器', '泌尿器・生殖器', '口・のど・目・耳・皮膚'], 血管: ['血流たどり', '血管・リンパ'], '脳・神経': ['脳・神経'] };
   const WHOLE = { organ: '肺・心臓・胃など、内臓の場所', bone: '頭からつま先までの骨', muscle: 'からだを動かす、大きな筋肉' };
@@ -401,6 +435,7 @@
   const medal = m => ['hint', 'hard'].map(d => `${S.stars[m.id + '-' + d] ? '★' : ''}`).join('') + (S.best[m.id + '-hint'] || S.best[m.id + '-hard'] ? ico.crown : '');
   const nameOf = m => m.id === 'muscle' ? '筋肉' : m.label, calmGame = (m, d) => S.games[m.id + '-' + d], doing = (m, d) => { const g = calmGame(m, d), n = g ? g.placed.length : 0; return n && n < m.parts.length ? n : 0; };
   function page(html, cls) {
+    if (review) { review = null; dropReview(); }
     clearTimeout(readyT); playing = false; locked = true; $('#ready').hidden = true; toast(''); cancelAnimationFrame(tripRaf); $('#arrow').innerHTML = ''; $('#app').classList.add('menu'); const e = $('#menu'); e.className = cls; e.innerHTML = html; e.scrollTop = 0; save();
     e.querySelectorAll('[data-back]').forEach(b => (b.onclick = () => { AF.audio.fx('tap'); b.dataset.back === 'home' ? home() : listPage(); }));
   }
@@ -411,10 +446,22 @@
     page(`<p class="hi">からだのパーツを、正しい場所にはめるパズル</p><h2 class="ask">どっちであそぶ？</h2>
       <button class="big1" data-go="whole"><span>${fig(w[0])}</span><div><b>${ico.man}全体像</b><p>からだ全体に、臓器・骨・筋肉を置く</p><em>はじめての人は こっち</em>${count(w)}</div></button>
       <button class="big1" data-go="region"><span>${fig(AF.modes.find(m => m.id === 'r-heart') || r[0])}</span><div><b>${ico.lens}部位別</b><p>手・心臓・血管など、1か所をくわしく</p><em>しっかり覚えたい人は こっち</em>${count(r)}</div></button>
-      ${n ? `<button class="cont" data-go="cont"><b>つづきから</b><span>${nameOf(lm)}・${DIFF[l.diff]}　${n}／${lm.parts.length}こ</span></button>` : ''}<button class="cont" data-go="how"><b>あそびかた</b><span>1分でわかる、3つのこと</span></button>`, 'home');
-    $$('#menu [data-go]').forEach(b => (b.onclick = () => { AF.audio.fx('tap'); const g = b.dataset.go; if (g === 'whole') wholePage(); else if (g === 'region') regionPage(); else if (g === 'how') howto(); else { S.mode = l.mode; S.diff = l.diff; S.style = 'calm'; begin(true); } }));
+      ${n ? `<button class="cont" data-go="cont"><b>つづきから</b><span>${nameOf(lm)}・${DIFF[l.diff]}　${n}／${lm.parts.length}こ</span></button>` : ''}<button class="cont" data-go="weak"><b>まちがい復習</b><span>${weakSum() ? `まちがえたパーツ <em>${weakSum()}こ</em>` : 'まちがえたパーツが、ここに集まる'}</span></button><button class="cont" data-go="how"><b>あそびかた</b><span>1分でわかる、3つのこと</span></button>`, 'home');
+    $$('#menu [data-go]').forEach(b => (b.onclick = () => { AF.audio.fx('tap'); const g = b.dataset.go; if (g === 'whole') wholePage(); else if (g === 'region') regionPage(); else if (g === 'how') howto(); else if (g === 'weak') weakPage(); else { S.mode = l.mode; S.diff = l.diff; S.style = 'calm'; begin(true); } }));
   }
-  const listPage = () => mode().region ? regionPage() : wholePage();
+  const listPage = () => review ? weakPage() : mode().region ? regionPage() : wholePage();
+  function weakPage() { // まちがい復習：部位ごとのリスト
+    page(head('home', 'まちがい復習', '1回で置けたら「おぼえた」'), 'list setup weak'); // review を終わらせてから中身を作る
+    const l = weakAll(), hard = S.diff === 'hard', e = document.createElement('div'); e.className = 'wk';
+    e.innerHTML = l.length ? `<div class="two">${['hint', 'hard'].map(d => `<button data-diff="${d}" aria-pressed="${S.diff === d}">${d === 'hint' ? ico.bulb : ''}<b>${DIFF[d]}</b><small>${d === 'hint' ? '影と矢印が出る' : '影も見本もなし'}</small></button>`).join('')}</div>
+      <div class="rows">${l.map(m => { const w = weakOf(m.id); return `<button class="cont" data-r="${m.id}"><i>${fig(m)}</i><div><b>${nameOf(m)}<em>${w.length}こ</em></b><span>${m.parts.filter(p => w.includes(p.id)).map(p => p.name).join('・')}</span></div></button>`; }).join('')}</div>
+      <div class="start"><div class="acts"><button class="go" data-all>ぜんぶ復習する ${weakSum()}こ</button></div></div>`
+      : `<p class="none"><b>まちがえたパーツは ありません</b>パズルでまちがえると、そのパーツがここに集まります。<br>まちがえた所だけを、もう一度れんしゅうできます。</p>`;
+    $('#menu').append(e);
+    $$('#menu [data-diff]').forEach(q => (q.onclick = () => { AF.audio.fx('tap'); S.diff = q.dataset.diff; weakPage(); }));
+    $$('#menu [data-r]').forEach(q => (q.onclick = () => { AF.audio.fx('tap'); startReview(q.dataset.r); }));
+    const a = $('#menu [data-all]'); if (a) a.onclick = () => startReview(l[0].id, l.slice(1).map(m => m.id));
+  }
   function wholePage() {
     page(head('home', '全体像', 'どれを置く？') + `<div class="three">${AF.modes.filter(m => !m.region).map(m => `<button class="big1" data-r="${m.id}"><span>${fig(m)}</span><div><b>${nameOf(m)}</b><p>${WHOLE[m.id] || ''}</p><em>${m.parts.length}パーツ</em><i class="st">${medal(m)}</i></div></button>`).join('')}</div>`, 'list');
     $$('#menu [data-r]').forEach(b => (b.onclick = () => { AF.audio.fx('tap'); setupPage(b.dataset.r); }));
@@ -502,7 +549,7 @@
   AF.audio.se = S.se; AF.audio.want = S.bgm;
   // 自動テスト（tools/selftest.js）用の入口
   AF.test = {
-    get state() { return S; }, setMode, setDiff(d) { S.diff = d; missOn = {}; toast(''); locked = false; renderAll(); }, home, setupPage, begin, tick, limit, get locked() { return locked; }, game, bbox, toScreen, place: id => place(mode().byId[id]), redraw: () => renderAll(), reset: restart,
+    get state() { return S; }, setMode, setDiff(d) { S.diff = d; missOn = {}; toast(''); locked = false; renderAll(); }, home, setupPage, weakPage, startReview, begin, tick, limit, get locked() { return locked; }, game, bbox, toScreen, place: id => place(mode().byId[id]), redraw: () => renderAll(), reset: restart,
     inside(p, side) { const b = bbox(p, S.view, side); for (let i = 0; i < 400; i++) { const q = toScreen(b.x + b.w * ((i % 20) + .5) / 20, b.y + b.h * ((i * 7 / 20 | 0) % 20 + .5) / 20); if (hitTest(p, q.x, q.y, 0)) return q; } return toScreen(b.cx, b.cy); }
   };
   renderTop(); home(); if (document.fonts) document.fonts.ready.then(drawArrow);
